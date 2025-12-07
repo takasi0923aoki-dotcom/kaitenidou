@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>１つの円で、中心角の等しいおうぎ形</title>
+<style>
+body { font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; display:flex; gap:24px; padding:24px;}
+.stage { width:520px; height:520px; background:#fff; border:1px solid #ddd; border-radius:8px; display:flex; align-items:center; justify-content:center;}
+.controls { max-width:420px; }
+svg { width:480px; height:480px; }
+.info { margin-top:12px; background:#fafafa; padding:10px; border-radius:6px; border:1px solid #eee; }
+label { display:block; margin-top:8px; }
+input[type="number"] { width:80px; padding:4px; font-size:1rem; }
+.small { font-size:0.9rem; color:#444; }
+.hint { margin-top:8px; color:#666; font-size:0.9rem; }
+button { margin-top:10px; }
+math { vertical-align: middle; }
+</style>
+</head>
+<body>
+<div class="stage">
+<svg id="svg" viewBox="-260 -260 520 520" xmlns="http://www.w3.org/2000/svg">
+  <circle id="circle" cx="0" cy="0" r="200" fill="none" stroke="#aaa" stroke-width="2"/>
+  <path id="sector1" fill="#ffd59e" stroke="#d08b3a" stroke-width="1.5"/>
+  <g id="movableGroup">
+    <path id="sector2" fill="#cfefff" stroke="#4a90e2" stroke-width="1.5"/>
+  </g>
+  <line id="r1a" x1="0" y1="0" stroke="#d08b3a" stroke-width="1.5"/>
+  <line id="r1b" x1="0" y1="0" stroke="#d08b3a" stroke-width="1.5"/>
+  <g id="r2lines">
+    <line id="r2a" x1="0" y1="0" stroke="#4a90e2" stroke-width="1.5"/>
+    <line id="r2b" x1="0" y1="0" stroke="#4a90e2" stroke-width="1.5"/>
+  </g>
+  <circle cx="0" cy="0" r="3" fill="#222"/>
+</svg>
+</div>
+
+<div class="controls">
+<h2>１つの円で、中心角の等しいおうぎ形</h2>
+<p class="small">S1（オレンジ）と S2（水色）は同じ中心角を共有</p>
+
+<label>
+  半径 r：<span id="rVal">1</span>
+  <input id="radius" type="number" min="0" step="1" value="1">
+</label>
+
+<label>
+  中心角 a (度)：<span id="angleVal">60</span>
+  <input id="angle" type="range" min="5" max="300" value="60">
+  <input id="angleNum" type="number" min="5" max="300" value="60">
+</label>
+
+<label>
+  回転 (S2)：<span id="rotVal">0</span>°
+  <input id="rot" type="range" min="0" max="360" value="0">
+  <input id="rotNum" type="number" min="0" max="360" value="0">
+</label>
+
+<button id="resetBtn">S2 を初期位置にリセット</button>
+
+<div class="info">
+  <div>S1（オレンジ） 面積 = <span id="area1"></span></div>
+  <div>S2（水色） 面積 = <span id="area2"></span></div>
+  <div>S1（オレンジ） 弧長 = <span id="arc1"></span></div>
+  <div>S2（水色） 弧長 = <span id="arc2"></span></div>
+</div>
+</div>
+
+<script>
+(function(){
+const sector1 = document.getElementById("sector1");
+const sector2 = document.getElementById("sector2");
+const r1a = document.getElementById("r1a");
+const r1b = document.getElementById("r1b");
+const r2a = document.getElementById("r2a");
+const r2b = document.getElementById("r2b");
+
+const radiusInput = document.getElementById("radius");
+const rVal = document.getElementById("rVal");
+
+const angle = document.getElementById("angle");
+const angleNum = document.getElementById("angleNum");
+const angleVal = document.getElementById("angleVal");
+
+const rot = document.getElementById("rot");
+const rotNum = document.getElementById("rotNum");
+const rotVal = document.getElementById("rotVal");
+
+const area1 = document.getElementById("area1");
+const area2 = document.getElementById("area2");
+const arc1 = document.getElementById("arc1");
+const arc2 = document.getElementById("arc2");
+
+const initialRotation = 180;
+const scale = 200;
+
+function gcd(a,b){ while(b){[a,b]=[b,a%b];} return a; }
+
+function createPiFractionInteger(value, base, r, type){
+  const g = gcd(value, base);
+  const n = value/g;
+  const d = base/g;
+  const math = document.createElementNS("http://www.w3.org/1998/Math/MathML", "math");
+  const mfrac = document.createElementNS(math.namespaceURI,"mfrac");
+  const numerator = document.createElementNS(math.namespaceURI,"mn");
+  const denominator = document.createElementNS(math.namespaceURI,"mn");
+  if(type==="area"){
+    numerator.textContent = n*r*r; // 面積は r^2 * n
+  } else {
+    numerator.textContent = n*r;   // 弧長は r * n
+  }
+  denominator.textContent = d;
+  if(d===1){
+    const mn = document.createElementNS(math.namespaceURI,"mn");
+    mn.textContent = numerator.textContent;
+    math.appendChild(mn);
+  } else {
+    mfrac.appendChild(numerator);
+    mfrac.appendChild(denominator);
+    math.appendChild(mfrac);
+  }
+  const mi = document.createElementNS(math.namespaceURI,"mi");
+  mi.textContent="π";
+  math.appendChild(mi);
+  return math;
+}
+
+function polar(deg){
+  const rad = deg*Math.PI/180;
+  return {x:Math.sin(rad)*scale, y:-Math.cos(rad)*scale};
+}
+
+function path(start, sweep){
+  const s = polar(start);
+  const e = polar(start+sweep);
+  const large = (Math.abs(sweep) > 180 ? 1 : 0);
+  return `M0 0 L${s.x} ${s.y} A${scale} ${scale} 0 ${large} 1 ${e.x} ${e.y} Z`;
+}
+
+function update(){
+  const a = Number(angle.value);
+  const rRot = Number(rot.value);
+  let r = Math.max(0, Math.floor(Number(radiusInput.value))); // 整数
+  radiusInput.value = r;
+  rVal.textContent = r;
+
+  angleVal.textContent = a;
+  rotVal.textContent = rRot;
+  angleNum.value = a;
+  rotNum.value = rRot;
+
+  const s1s = -a/2;
+  sector1.setAttribute("d", path(s1s,a));
+  const pA = polar(s1s), pB = polar(s1s+a);
+  r1a.setAttribute("x2", pA.x); r1a.setAttribute("y2", pA.y);
+  r1b.setAttribute("x2", pB.x); r1b.setAttribute("y2", pB.y);
+
+  const s2s = initialRotation + rRot - a/2;
+  sector2.setAttribute("d", path(s2s,a));
+  r2a.setAttribute("x2", pA.x); r2a.setAttribute("y2", pA.y);
+  r2b.setAttribute("x2", pB.x); r2b.setAttribute("y2", pB.y);
+
+  // 面積
+  area1.innerHTML=""; area1.appendChild(createPiFractionInteger(a,360,r,"area"));
+  area2.innerHTML=""; area2.appendChild(createPiFractionInteger(a,360,r,"area"));
+  // 弧長
+  arc1.innerHTML=""; arc1.appendChild(createPiFractionInteger(a,180,r,"arc"));
+  arc2.innerHTML=""; arc2.appendChild(createPiFractionInteger(a,180,r,"arc"));
+}
+
+radiusInput.addEventListener("input", update);
+angle.addEventListener("input", update);
+angleNum.addEventListener("input", ()=>{ angle.value=angleNum.value; update(); });
+rot.addEventListener("input", update);
+rotNum.addEventListener("input", ()=>{ rot.value=rotNum.value; update(); });
+
+document.getElementById("resetBtn").addEventListener("click", ()=>{
+  rot.value = 0; rotNum.value = 0; update();
+});
+
+update();
+})();
+</script>
+</body>
+</html>
+
